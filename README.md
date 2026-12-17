@@ -19,7 +19,7 @@
 Requisitos:
 
 - Android com suporte ao Termux
-- Node.js 20 ou superior
+- Node.js 20.9 ou superior
 - Conexão com a internet
 - WhatsApp ativo para conectar o bot
 
@@ -40,10 +40,12 @@ cd nazuna
 Instale as dependências do projeto:
 
 ```bash
-npm install
+npm install --force
 # Alternativa completa, usada pelo instalador do bot:
 npm run config:install
 ```
+
+A dependência `whaileys` declara `sharp@^0.30.5` como peer opcional, mas o bot usa diretamente o `sharp` 0.35.6. O `--force` mantém essa dependência moderna e instala também `@img/sharp-wasm32` para ambientes sem binários nativos, como o Termux; nas demais plataformas, o `sharp` continua usando os binários nativos disponíveis.
 
 Configure o nome do bot, o número do dono, o prefixo e a API:
 
