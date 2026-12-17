@@ -234,11 +234,10 @@ async function loadModules() {
         }
 
         // --- private (ESM via dynamic import) ---
-        const [iaMod, temuScammerMod, antitoxicMod, iaExpandedMod, antipalavra] = await Promise.all([
+        const [iaMod, temuScammerMod, antitoxicMod, antipalavra] = await Promise.all([
             import('./private/ia.js'),
             import('./private/temuScammer.js'),
             import('./private/antitoxic.js'),
-            import('./private/iaExpanded.js'),
             import('./private/antipalavra.js'),
         ]);
 
@@ -268,7 +267,6 @@ async function loadModules() {
 
         modules.temuScammer = temuScammerMod.default ?? temuScammerMod;
         modules.antitoxic = antitoxicMod.default ?? antitoxicMod;
-        modules.iaExpanded = iaExpandedMod.default ?? iaExpandedMod;
         modules.antipalavra = antipalavra.default ?? antipalavra;
 
         // --- JSONs (sync read as before, exposed as functions) ---

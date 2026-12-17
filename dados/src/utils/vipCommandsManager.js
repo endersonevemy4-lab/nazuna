@@ -25,7 +25,6 @@ function ensureVipCommandsFile() {
         download: '📥 Downloads',
         diversao: '🎮 Diversão',
         utilidade: '🛠️ Utilidade',
-        ia: '🤖 Inteligência Artificial',
         editor: '✨ Editor',
         info: 'ℹ️ Informação',
         outros: '📦 Outros'
