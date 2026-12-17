@@ -76,12 +76,6 @@ Se o Git pedir credenciais, verifique se o repositório foi clonado com a URL HT
 
 ---
 
-## ⛩️ Comandos do menu otaku
-
-Os comandos `anime`, `buscaranime`, `topanimes`, `personagem` e `animenews` consultam a API GraphQL da [AniList](https://graphql.anilist.co). As buscas excluem animes marcados como conteúdo adulto. Se a API limitar temporariamente as requisições, o bot informa quando tentar novamente.
-
----
-
 ## 📢 Continuidade do Projeto
 
 Este projeto foi **oficialmente descontinuado pelo criador original (hiudy)**.
