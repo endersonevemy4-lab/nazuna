@@ -1444,7 +1444,6 @@ async function NazuninhaBotExec(nazu, info, store, messagesCache, rentalExpirati
     menuMembros,
     menuFerramentas,
     menuSticker,
-    menuIa,
     menuAlterador,
     menuTopCmd,
     menuRPG,
@@ -20628,16 +20627,6 @@ Se não definir cores, a API usa padrão automaticamente.`
           await reply("❌ Ocorreu um erro ao carregar o menu de alteradores");
         }
         break;
-      case 'menuia':
-      case 'aimenu':
-      case 'menuias':
-        try {
-          await sendMenuWithMedia('ia', menuIa);
-        } catch (error) {
-          console.error('Erro ao enviar menu de IA:', error);
-          await reply("❌ Ocorreu um erro ao carregar o menu de IA");
-        }
-        break;
 
 
 
@@ -23205,7 +23194,6 @@ ${prefix}addcmdvip menudown all`);
               'menudown': menudown,
               'menubn': menubn,
               'menufig': menuSticker,
-              'menuia': menuIa,
               'menurpg': menuRPG,
               'menuvip': menuVIP,
               'ferramentas': menuFerramentas,
