@@ -14,6 +14,68 @@
 
 ---
 
+## 📱 Instalação no Termux
+
+Requisitos:
+
+- Android com suporte ao Termux
+- Node.js 20 ou superior
+- Conexão com a internet
+- WhatsApp ativo para conectar o bot
+
+Atualize o Termux e instale as dependências básicas:
+
+```bash
+pkg update && pkg upgrade -y
+pkg install git nodejs ffmpeg python clang make -y
+```
+
+Clone o repositório e entre na pasta do projeto:
+
+```bash
+git clone https://github.com/endersonevemy4-lab/nazuna.git
+cd nazuna
+```
+
+Instale as dependências do projeto:
+
+```bash
+npm install
+# Alternativa completa, usada pelo instalador do bot:
+npm run config:install
+```
+
+Configure o nome do bot, o número do dono, o prefixo e a API:
+
+```bash
+npm run config
+```
+
+Durante a configuração, use apenas números no campo do dono, como `5592999999999`.
+
+Inicie o bot:
+
+```bash
+npm start
+```
+
+Na primeira execução, escolha `1` para conectar por QR Code ou `2` para usar o código de pareamento. Escaneie o QR Code no WhatsApp em **Dispositivos conectados**.
+
+O Termux pode solicitar a configuração de inicialização automática. Essa opção é opcional.
+
+Para atualizar uma instalação já existente:
+
+```bash
+cd nazuna
+git pull
+npm run config:install
+npm start
+```
+
+Se o Git pedir credenciais, verifique se o repositório foi clonado com a URL HTTPS acima.
+
+---
+
 ## 📢 Continuidade do Projeto
 
 Este projeto foi **oficialmente descontinuado pelo criador original (hiudy)**.
