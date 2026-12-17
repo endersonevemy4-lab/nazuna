@@ -18529,7 +18529,11 @@ case 'addaluguel':
           await reply(`${linkz}`);
         } catch (e) {
           console.error(e);
-          await reply("❌ Ocorreu um erro interno. Tente novamente em alguns minutos.");
+          if (e.message === 'Token do GitHub não configurado.') {
+            await reply('❌ O upload não está configurado. Defina a variável de ambiente GITHUB_UPLOAD_TOKEN para usar este comando.');
+          } else {
+            await reply("❌ Ocorreu um erro interno. Tente novamente em alguns minutos.");
+          }
         }
         break;
 
