@@ -78,11 +78,15 @@ import { getInfo as gdriveGetInfo } from './funcs/utils/gdrive.js';
 import { getInfo as mediafireGetInfo } from './funcs/utils/mediafire.js';
 import { getInfo as twitterGetInfo } from './funcs/utils/twitter.js';
 import { search, searchNews } from './funcs/utils/search.js';
+import { anilistGraphql, logAniListError } from './utils/anilist.js';
 import { removeBg, upscale } from './funcs/utils/imagetools.js';
 import spotifyModule from './funcs/downloads/spotify.js';
 import captchaIndex, { initCaptchaIndex, addCaptcha, removeCaptcha, getCaptcha, hasPendingCaptcha } from './utils/captchaIndex.js';
 import CaptchaIndex from './utils/captchaIndex.js';
 import fsPromises from 'fs/promises';
+
+const getAniListTitle = (anime) => anime?.title?.romaji || anime?.title?.english || anime?.title?.native || 'N/A';
+const stripMarkup = (text) => (text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 import {
   formatUptime,
   normalizar,
@@ -19886,33 +19890,60 @@ case 'pin':
       case 'animerandom':
         try {
           await reply('🎲 Buscando um anime aleatório...');
-          const r = await axios.get('https://api.jikan.moe/v4/random/anime', { timeout: 10000 });
-          const a = r.data?.data;
+          const page = Math.floor(Math.random() * 250) + 1;
+          const data = await anilistGraphql(`
+            query RandomAnime($page: Int!) {
+              Page(page: $page, perPage: 10) {
+                media(type: ANIME, isAdult: false, sort: POPULARITY_DESC) {
+                  title { romaji english }
+                  startDate { year }
+                  seasonYear
+                  episodes
+                  status
+                  genres
+                  averageScore
+                  description(asHtml: false)
+                  coverImage { large }
+                  studios(isMain: true) { nodes { name } }
+                }
+              }
+            }
+          `, { page });
+          const animeList = data?.Page?.media || [];
+          const a = animeList[Math.floor(Math.random() * animeList.length)];
           if (!a) return reply('❌ Não foi possível buscar um anime. Tente novamente.');
-          const genres = a.genres?.map(g => g.name).join(', ') || 'N/A';
-          const studios = a.studios?.map(s => s.name).join(', ') || 'N/A';
-          const score = a.score ? `⭐ ${a.score}/10` : '⭐ Sem nota';
+          const title = getAniListTitle(a);
+          const genres = a.genres?.join(', ') || 'N/A';
+          const studios = a.studios?.nodes?.map(s => s.name).join(', ') || 'N/A';
+          const score = a.averageScore ? `⭐ ${(a.averageScore / 10).toFixed(1)}/10` : '⭐ Sem nota';
           const eps = a.episodes ? `${a.episodes} eps` : 'Em andamento';
-          const status = a.status || 'N/A';
-          const synopsis = a.synopsis ? a.synopsis.substring(0, 300) + (a.synopsis.length > 300 ? '...' : '') : 'Sem sinopse.';
-          const crunchyroll = `https://www.crunchyroll.com/search?q=${encodeURIComponent(a.title)}`;
+          const status = ({
+            FINISHED: 'Finished Airing',
+            RELEASING: 'Currently Airing',
+            NOT_YET_RELEASED: 'Not yet aired',
+            CANCELLED: 'Cancelled',
+            HIATUS: 'On Hiatus',
+          })[a.status] || 'N/A';
+          const synopsisText = stripMarkup(a.description);
+          const synopsis = synopsisText ? synopsisText.substring(0, 300) + (synopsisText.length > 300 ? '...' : '') : 'Sem sinopse.';
+          const crunchyroll = `https://www.crunchyroll.com/search?q=${encodeURIComponent(title)}`;
           let txt = `⛩️ *ANIME ALEATÓRIO*\n\n`;
-          txt += `📺 *${a.title}*\n`;
-          if (a.title_english && a.title_english !== a.title) txt += `🔤 Inglês: ${a.title_english}\n`;
-          txt += `\n${score} | 📅 ${a.year || 'N/A'} | 🎬 ${eps}\n`;
+          txt += `📺 *${title}*\n`;
+          if (a.title?.english && a.title.english !== title) txt += `🔤 Inglês: ${a.title.english}\n`;
+          txt += `\n${score} | 📅 ${a.startDate?.year || a.seasonYear || 'N/A'} | 🎬 ${eps}\n`;
           txt += `📌 Status: ${status}\n`;
           txt += `🎭 Gêneros: ${genres}\n`;
           txt += `🏢 Estúdio: ${studios}\n`;
           txt += `\n📝 *Sinopse:*\n${synopsis}\n`;
           txt += `\n🎬 Crunchyroll: ${crunchyroll}`;
-          if (a.images?.jpg?.large_image_url) {
-            await nazu.sendMessage(from, { image: { url: a.images.jpg.large_image_url }, caption: txt }, { quoted: info });
+          if (a.coverImage?.large) {
+            await nazu.sendMessage(from, { image: { url: a.coverImage.large }, caption: txt }, { quoted: info });
           } else {
             await reply(txt);
           }
         } catch (e) {
-          console.error('Erro no comando anime:', e);
-          reply('❌ Ocorreu um erro ao buscar o anime. Tente novamente.');
+          const rateLimitMessage = logAniListError('anime', e);
+          reply(rateLimitMessage || '❌ Ocorreu um erro ao buscar o anime. Tente novamente.');
         }
         break;
 
@@ -19922,35 +19953,64 @@ case 'pin':
         try {
           if (!q) return reply(`🔍 *Buscar Anime*\n\n❌ Digite o nome do anime.\n\n📝 Uso: ${prefix}buscaranime <nome>\n📌 Exemplo: ${prefix}buscaranime Naruto`);
           await reply(`🔍 Buscando *${q}*...`);
-          const r = await axios.get(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(q)}&limit=1`, { timeout: 10000 });
-          const a = r.data?.data?.[0];
+          const data = await anilistGraphql(`
+            query SearchAnime($search: String!) {
+              Page(page: 1, perPage: 1) {
+                media(search: $search, type: ANIME, isAdult: false, sort: SEARCH_MATCH) {
+                  title { romaji english }
+                  startDate { year }
+                  seasonYear
+                  episodes
+                  status
+                  genres
+                  averageScore
+                  popularity
+                  rankings { rank type context }
+                  description(asHtml: false)
+                  coverImage { large }
+                  studios(isMain: true) { nodes { name } }
+                }
+              }
+            }
+          `, { search: q });
+          const a = data?.Page?.media?.[0];
           if (!a) return reply(`❌ Nenhum anime encontrado para "*${q}*".`);
-          const genres = a.genres?.map(g => g.name).join(', ') || 'N/A';
-          const studios = a.studios?.map(s => s.name).join(', ') || 'N/A';
-          const score = a.score ? `⭐ ${a.score}/10` : '⭐ Sem nota';
-          const rank = a.rank ? `#${a.rank}` : 'N/A';
+          const title = getAniListTitle(a);
+          const genres = a.genres?.join(', ') || 'N/A';
+          const studios = a.studios?.nodes?.map(s => s.name).join(', ') || 'N/A';
+          const score = a.averageScore ? `⭐ ${(a.averageScore / 10).toFixed(1)}/10` : '⭐ Sem nota';
+          const rankValue = a.rankings?.find(r => r.type === 'RATED' && r.context === 'all time')?.rank;
+          const rank = rankValue ? `#${rankValue}` : 'N/A';
           const eps = a.episodes ? `${a.episodes} episódios` : 'Em andamento';
-          const synopsis = a.synopsis ? a.synopsis.substring(0, 400) + (a.synopsis.length > 400 ? '...' : '') : 'Sem sinopse.';
-          const crunchyroll = `https://www.crunchyroll.com/search?q=${encodeURIComponent(a.title)}`;
+          const status = ({
+            FINISHED: 'Finished Airing',
+            RELEASING: 'Currently Airing',
+            NOT_YET_RELEASED: 'Not yet aired',
+            CANCELLED: 'Cancelled',
+            HIATUS: 'On Hiatus',
+          })[a.status] || 'N/A';
+          const synopsisText = stripMarkup(a.description);
+          const synopsis = synopsisText ? synopsisText.substring(0, 400) + (synopsisText.length > 400 ? '...' : '') : 'Sem sinopse.';
+          const crunchyroll = `https://www.crunchyroll.com/search?q=${encodeURIComponent(title)}`;
           let txt = `⛩️ *DETALHES DO ANIME*\n\n`;
-          txt += `📺 *${a.title}*\n`;
-          if (a.title_english && a.title_english !== a.title) txt += `🔤 ${a.title_english}\n`;
+          txt += `📺 *${title}*\n`;
+          if (a.title?.english && a.title.english !== title) txt += `🔤 ${a.title.english}\n`;
           txt += `\n${score} | 🏆 Rank: ${rank}\n`;
-          txt += `📅 Ano: ${a.year || 'N/A'} | 🎬 ${eps}\n`;
-          txt += `📌 Status: ${a.status || 'N/A'}\n`;
+          txt += `📅 Ano: ${a.startDate?.year || a.seasonYear || 'N/A'} | 🎬 ${eps}\n`;
+          txt += `📌 Status: ${status}\n`;
           txt += `🎭 Gêneros: ${genres}\n`;
           txt += `🏢 Estúdio: ${studios}\n`;
-          txt += `👥 Membros MAL: ${a.members?.toLocaleString('pt-BR') || 'N/A'}\n`;
+          txt += `👥 Popularidade AniList: ${a.popularity?.toLocaleString('pt-BR') || 'N/A'}\n`;
           txt += `\n📝 *Sinopse:*\n${synopsis}\n`;
           txt += `\n🎬 Crunchyroll: ${crunchyroll}`;
-          if (a.images?.jpg?.large_image_url) {
-            await nazu.sendMessage(from, { image: { url: a.images.jpg.large_image_url }, caption: txt }, { quoted: info });
+          if (a.coverImage?.large) {
+            await nazu.sendMessage(from, { image: { url: a.coverImage.large }, caption: txt }, { quoted: info });
           } else {
             await reply(txt);
           }
         } catch (e) {
-          console.error('Erro no comando buscaranime:', e);
-          reply('❌ Ocorreu um erro ao buscar o anime. Tente novamente.');
+          const rateLimitMessage = logAniListError('buscaranime', e);
+          reply(rateLimitMessage || '❌ Ocorreu um erro ao buscar o anime. Tente novamente.');
         }
         break;
 
@@ -19959,21 +20019,34 @@ case 'pin':
       case 'rankinganime':
         try {
           await reply('🏆 Buscando o ranking dos melhores animes...');
-          const r = await axios.get('https://api.jikan.moe/v4/top/anime?limit=5', { timeout: 10000 });
-          const list = r.data?.data;
+          const data = await anilistGraphql(`
+            query TopAnime {
+              Page(page: 1, perPage: 5) {
+                media(type: ANIME, isAdult: false, sort: SCORE_DESC) {
+                  title { romaji english }
+                  averageScore
+                  seasonYear
+                  startDate { year }
+                  episodes
+                  genres
+                }
+              }
+            }
+          `);
+          const list = data?.Page?.media;
           if (!list?.length) return reply('❌ Não foi possível buscar o ranking. Tente novamente.');
           let txt = `⛩️ *TOP 5 MELHORES ANIMES* 🏆\n\n`;
           list.forEach((a, i) => {
             const medals = ['🥇','🥈','🥉','4️⃣','5️⃣'];
-            txt += `${medals[i]} *${a.title}*\n`;
-            txt += `   ⭐ ${a.score || 'N/A'} | 📅 ${a.year || 'N/A'} | 🎬 ${a.episodes || '?'} eps\n`;
-            txt += `   🎭 ${a.genres?.map(g=>g.name).slice(0,3).join(', ') || 'N/A'}\n\n`;
+            txt += `${medals[i]} *${getAniListTitle(a)}*\n`;
+            txt += `   ⭐ ${a.averageScore ? (a.averageScore / 10).toFixed(1) : 'N/A'} | 📅 ${a.startDate?.year || a.seasonYear || 'N/A'} | 🎬 ${a.episodes || '?'} eps\n`;
+            txt += `   🎭 ${a.genres?.slice(0,3).join(', ') || 'N/A'}\n\n`;
           });
-          txt += `🔗 Fonte: myanimelist.net`;
+          txt += `🔗 Fonte: anilist.co`;
           await reply(txt);
         } catch (e) {
-          console.error('Erro no comando topanimes:', e);
-          reply('❌ Ocorreu um erro ao buscar o ranking. Tente novamente.');
+          const rateLimitMessage = logAniListError('topanimes', e);
+          reply(rateLimitMessage || '❌ Ocorreu um erro ao buscar o ranking. Tente novamente.');
         }
         break;
 
@@ -19995,95 +20068,59 @@ case 'pin':
 
           await reply(`👤 Buscando personagem *${charName}${animeName ? ` de ${animeName}` : ''}*...`);
 
-          let found = null;
-
-          // Estratégia 1: se tem nome do anime, busca anime → personagens do anime → filtra por nome
-          if (animeName) {
-            try {
-              const animeRes = await axios.get(
-                `https://api.jikan.moe/v4/anime?q=${encodeURIComponent(animeName)}&limit=1`,
-                { timeout: 10000 }
-              );
-              const anime = animeRes.data?.data?.[0];
-
-              if (anime?.mal_id) {
-                const charRes = await axios.get(
-                  `https://api.jikan.moe/v4/anime/${anime.mal_id}/characters`,
-                  { timeout: 10000 }
-                );
-                const chars = charRes.data?.data || [];
-                const nameLower = charName.toLowerCase();
-
-                // Tenta match exato primeiro, depois parcial
-                found = chars.find(c => c.character?.name?.toLowerCase() === nameLower)
-                     || chars.find(c => c.character?.name?.toLowerCase().includes(nameLower))
-                     || chars.find(c => c.character?.name?.toLowerCase().split(',').some(p => p.trim() === nameLower));
-
-                if (found) {
-                  // Busca detalhes completos do personagem
-                  const detRes = await axios.get(
-                    `https://api.jikan.moe/v4/characters/${found.character.mal_id}/full`,
-                    { timeout: 10000 }
-                  );
-                  found = detRes.data?.data || found.character;
+          const data = await anilistGraphql(`
+            query SearchCharacter($search: String!) {
+              Page(page: 1, perPage: 5) {
+                characters(search: $search, sort: FAVOURITES_DESC) {
+                  name { full native }
+                  image { large }
+                  description(asHtml: false)
+                  favourites
+                  media(page: 1, perPage: 10, type: ANIME, sort: POPULARITY_DESC) {
+                    nodes {
+                      isAdult
+                      title { romaji english }
+                    }
+                  }
                 }
               }
-            } catch (_) { /* fallback para busca direta */ }
-          }
-
-          // Estratégia 2: busca direta por nome do personagem (fallback ou sem anime)
-          if (!found) {
-            const r = await axios.get(
-              `https://api.jikan.moe/v4/characters?q=${encodeURIComponent(charName)}&limit=5`,
-              { timeout: 10000 }
-            );
-            const results = r.data?.data || [];
-
-            if (animeName) {
-              // Prioriza personagem que aparece no anime informado
-              const anLower = animeName.toLowerCase();
-              found = results.find(p =>
-                p.anime?.some(a => a.anime?.title?.toLowerCase().includes(anLower))
-              ) || results[0];
-            } else {
-              found = results[0];
             }
-
-            // Busca detalhes completos
-            if (found?.mal_id) {
-              const detRes = await axios.get(
-                `https://api.jikan.moe/v4/characters/${found.mal_id}/full`,
-                { timeout: 10000 }
-              ).catch(() => null);
-              if (detRes?.data?.data) found = detRes.data.data;
-            }
-          }
+          `, { search: charName });
+          const results = (data?.Page?.characters || []).map(character => ({
+            ...character,
+            animeTitles: (character.media?.nodes || [])
+              .filter(anime => anime && !anime.isAdult)
+              .map(getAniListTitle),
+          })).filter(character => character.animeTitles.length > 0);
+          const animeNameLower = animeName?.toLowerCase();
+          const found = (animeNameLower
+            ? results.find(character => character.animeTitles.some(title => title.toLowerCase().includes(animeNameLower)))
+            : null) || results[0];
 
           if (!found) return reply(`❌ Nenhum personagem encontrado para "*${charName}*"${animeName ? ` em *${animeName}*` : ''}.`);
 
-          const animes = found.anime?.slice(0,4).map(a => a.anime?.title).filter(Boolean).join(', ') || 'N/A';
-          const voices = found.voices?.slice(0,3).map(v => `${v.person?.name} (${v.language})`).filter(Boolean).join(', ') || 'N/A';
-          const about = found.about
-            ? found.about.replace(/\n/g,' ').replace(/\s+/g,' ').trim().substring(0, 500) + (found.about.length > 500 ? '...' : '')
+          const animes = found.animeTitles.slice(0, 4).join(', ') || 'N/A';
+          const aboutText = stripMarkup(found.description);
+          const about = aboutText
+            ? aboutText.substring(0, 500) + (aboutText.length > 500 ? '...' : '')
             : 'Sem descrição.';
 
           let txt = `⛩️ *FICHA DO PERSONAGEM*\n\n`;
-          txt += `👤 *${found.name}*\n`;
-          if (found.name_kanji) txt += `🈶 ${found.name_kanji}\n`;
-          txt += `\n❤️ Favoritos MAL: ${found.favorites?.toLocaleString('pt-BR') || 'N/A'}\n`;
+          txt += `👤 *${found.name?.full || 'N/A'}*\n`;
+          if (found.name?.native) txt += `🈶 ${found.name.native}\n`;
+          txt += `\n❤️ Favoritos AniList: ${found.favourites?.toLocaleString('pt-BR') || 'N/A'}\n`;
           txt += `📺 Aparece em: ${animes}\n`;
-          if (voices !== 'N/A') txt += `🎙️ Dubladores: ${voices}\n`;
           txt += `\n📝 *Sobre:*\n${about}`;
 
-          const imgUrl = found.images?.jpg?.image_url || found.images?.webp?.image_url;
+          const imgUrl = found.image?.large;
           if (imgUrl) {
             await nazu.sendMessage(from, { image: { url: imgUrl }, caption: txt }, { quoted: info });
           } else {
             await reply(txt);
           }
         } catch (e) {
-          console.error('Erro no comando personagem:', e);
-          reply('❌ Ocorreu um erro ao buscar o personagem. Tente novamente.');
+          const rateLimitMessage = logAniListError('personagem', e);
+          reply(rateLimitMessage || '❌ Ocorreu um erro ao buscar o personagem. Tente novamente.');
         }
         break;
 
@@ -20155,20 +20192,34 @@ case 'pin':
       case 'noticiaotaku':
         try {
           await reply('📰 Buscando novidades do mundo otaku...');
-          const r = await axios.get('https://api.jikan.moe/v4/top/anime?filter=airing&limit=5', { timeout: 10000 });
-          const list = r.data?.data;
+          const data = await anilistGraphql(`
+            query AiringAnime {
+              Page(page: 1, perPage: 5) {
+                media(type: ANIME, status: RELEASING, isAdult: false, sort: TRENDING_DESC) {
+                  title { romaji english }
+                  averageScore
+                  episodes
+                  season
+                  seasonYear
+                  genres
+                }
+              }
+            }
+          `);
+          const list = data?.Page?.media;
           if (!list?.length) return reply('❌ Não foi possível buscar as novidades. Tente novamente.');
           let txt = `📰 *ANIMES EM EXIBIÇÃO AGORA* ⛩️\n\n`;
           list.forEach((a, i) => {
-            txt += `*${i+1}. ${a.title}*\n`;
-            txt += `   ⭐ ${a.score || 'N/A'} | 🎬 ${a.episodes || '?'} eps | 📅 ${a.season ? a.season.charAt(0).toUpperCase()+a.season.slice(1) : ''} ${a.year || ''}\n`;
-            txt += `   🎭 ${a.genres?.map(g=>g.name).slice(0,3).join(', ') || 'N/A'}\n\n`;
+            const season = a.season ? a.season.charAt(0) + a.season.slice(1).toLowerCase() : '';
+            txt += `*${i+1}. ${getAniListTitle(a)}*\n`;
+            txt += `   ⭐ ${a.averageScore ? (a.averageScore / 10).toFixed(1) : 'N/A'} | 🎬 ${a.episodes || '?'} eps | 📅 ${season} ${a.seasonYear || ''}\n`;
+            txt += `   🎭 ${a.genres?.slice(0,3).join(', ') || 'N/A'}\n\n`;
           });
-          txt += `🔗 Fonte: myanimelist.net`;
+          txt += `🔗 Fonte: anilist.co`;
           await reply(txt);
         } catch (e) {
-          console.error('Erro no comando animenews:', e);
-          reply('❌ Ocorreu um erro ao buscar as novidades. Tente novamente.');
+          const rateLimitMessage = logAniListError('animenews', e);
+          reply(rateLimitMessage || '❌ Ocorreu um erro ao buscar as novidades. Tente novamente.');
         }
         break;
       case 'noticias':
