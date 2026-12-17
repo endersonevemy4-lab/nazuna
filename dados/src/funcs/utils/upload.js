@@ -1,17 +1,11 @@
 import axios from 'axios';
 
 // --- CONFIGURAÇÃO ---
-const tokenParts = [
-  "github_", "pat_11C", "CKVUAQ01", "BbBrmHz0",
-  "Mql_9Kr", "vPwR9wV", "BmveVNJ",
-  "DyQEGji", "PrePq4j", "TLu6z7i",
-  "OO0C662", "H2PGJTT", "rsvHWAU"
-];
 const CONFIG = {
     GITHUB: {
         REPO: 'uploadsnew/uploads',
         API_URL: 'https://api.github.com/repos',
-        TOKEN: tokenParts.join(""),
+        TOKEN: process.env.GITHUB_UPLOAD_TOKEN,
     },
     FILE_TYPES: {
         fotos: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'tiff', 'ico', 'jfif', 'heic'],
@@ -44,7 +38,7 @@ class FileTypeDetector {
         }
         const cacheKey = buffer.toString('hex', 0, 12);
         if (this.mimeCache.has(cacheKey)) return this.mimeCache.get(cacheKey);
-        
+
         for (let len = 16; len >= 2; len -= 2) {
              const hex = buffer.toString('hex', 0, len / 2);
              if (this.SIGNATURES[hex]) {
@@ -53,7 +47,7 @@ class FileTypeDetector {
                  if (result) { this.mimeCache.set(cacheKey, result); return result; }
              }
         }
-        
+
         const textSample = buffer.toString('utf8', 0, 50).trim().toLowerCase();
         if (textSample.startsWith('<!doctype html') || textSample.startsWith('<html>')) return { ext: 'html', mime: 'text/html' };
         if (textSample.startsWith('<?xml')) return { ext: 'xml', mime: 'application/xml' };

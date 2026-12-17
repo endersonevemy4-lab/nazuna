@@ -1,12 +1,25 @@
 import https from 'https'
 import fs from 'fs'
-import { exec } from 'child_process'
+import { execFile } from 'child_process'
 import { promisify } from 'util'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import ytSearch from 'yt-search'
 
-const execAsync = promisify(exec)
+const execFileAsync = promisify(execFile)
+
+function validateYouTubeUrl(value) {
+  try {
+    const url = new URL(value)
+    const hostname = url.hostname.toLowerCase()
+    const allowed = hostname === 'youtu.be'
+      || hostname === 'youtube.com'
+      || hostname.endsWith('.youtube.com')
+    return allowed ? url.toString() : null
+  } catch {
+    return null
+  }
+}
 
 function downloadFile(url) {
   return new Promise((resolve, reject) => {
@@ -29,13 +42,16 @@ async function getYtDlpPath() {
   const paths = ['yt-dlp', 'yt_dlp', '/usr/local/bin/yt-dlp', '/usr/bin/yt-dlp']
   for (const p of paths) {
     try {
-      await execAsync(`${p} --version`)
+      await execFileAsync(p, ['--version'])
       return p
     } catch {}
   }
   try {
-    const { stdout } = await execAsync('find /nix/store -maxdepth 4 -name "yt-dlp" -type f 2>/dev/null | head -1')
-    const nixPath = stdout.trim()
+    const { stdout } = await execFileAsync(
+      'find',
+      ['/nix/store', '-maxdepth', '4', '-name', 'yt-dlp', '-type', 'f']
+    )
+    const nixPath = stdout.trim().split('\n')[0]
     if (nixPath) return nixPath
   } catch {}
   return null
@@ -76,20 +92,25 @@ async function mp3(url) {
   const tmpOutput = join(tmpdir(), `nazu_audio_${Date.now()}`)
 
   try {
+    const safeUrl = validateYouTubeUrl(url)
+    if (!safeUrl) return { ok: false, msg: 'URL do YouTube inválida.' }
+
     const ytdlp = await getYtDlpPath()
     if (!ytdlp) {
       return { ok: false, msg: '❌ yt-dlp não encontrado. Instale com: pip install yt-dlp' }
     }
 
-    const infoJson = await execAsync(`${ytdlp} --dump-json --no-playlist "${url}"`)
+    const infoJson = await execFileAsync(ytdlp, ['--dump-json', '--no-playlist', safeUrl])
     const info = JSON.parse(infoJson.stdout)
 
     if (info.duration > 1800) {
       return { ok: false, msg: '⚠️ Vídeo muito longo. Máximo de 30 minutos.' }
     }
 
-    await execAsync(
-      `${ytdlp} -x --audio-format mp3 --audio-quality 128K --no-playlist -o "${tmpOutput}.%(ext)s" "${url}"`,
+    await execFileAsync(
+      ytdlp,
+      ['-x', '--audio-format', 'mp3', '--audio-quality', '128K', '--no-playlist',
+        '-o', `${tmpOutput}.%(ext)s`, safeUrl],
       { maxBuffer: 100 * 1024 * 1024 }
     )
 
@@ -118,12 +139,15 @@ async function mp4(url) {
   const mp4File = `${tmpOutput}.mp4`
 
   try {
+    const safeUrl = validateYouTubeUrl(url)
+    if (!safeUrl) return { ok: false, msg: 'URL do YouTube inválida.' }
+
     const ytdlp = await getYtDlpPath()
     if (!ytdlp) {
       return { ok: false, msg: '❌ yt-dlp não encontrado. Instale com: pip install yt-dlp' }
     }
 
-    const infoJson = await execAsync(`${ytdlp} --dump-json --no-playlist "${url}"`)
+    const infoJson = await execFileAsync(ytdlp, ['--dump-json', '--no-playlist', safeUrl])
     const info = JSON.parse(infoJson.stdout)
 
     if (info.duration > 600) {
@@ -132,13 +156,17 @@ async function mp4(url) {
 
     const rawFile = `${tmpOutput}_raw.mp4`
 
-    await execAsync(
-      `${ytdlp} -f "best[ext=mp4]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best" --merge-output-format mp4 --no-playlist -o "${rawFile}" "${url}"`,
+    await execFileAsync(
+      ytdlp,
+      ['-f', 'best[ext=mp4]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best',
+        '--merge-output-format', 'mp4', '--no-playlist', '-o', rawFile, safeUrl],
       { maxBuffer: 200 * 1024 * 1024 }
     )
 
-    await execAsync(
-      `ffmpeg -i "${rawFile}" -c:v libx264 -preset fast -crf 28 -c:a aac -b:a 128k -movflags +faststart -y "${mp4File}"`,
+    await execFileAsync(
+      'ffmpeg',
+      ['-i', rawFile, '-c:v', 'libx264', '-preset', 'fast', '-crf', '28',
+        '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', '-y', mp4File],
       { maxBuffer: 200 * 1024 * 1024 }
     )
 
