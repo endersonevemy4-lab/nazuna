@@ -73,7 +73,6 @@ import RentalExpirationManager from './utils/rentalExpirationManager.js';
 import { PerformanceOptimizer, getPerformanceOptimizer } from './utils/performanceOptimizer.js';
 import { recalcEquipmentBonuses } from './utils/equipment.js';
 import * as ia from './funcs/private/ia.js';
-import { makeGeminiRequest } from './funcs/private/gemini.js';
 import * as vipCommandsManager from './utils/vipCommandsManager.js';
 import { getInfo as gdriveGetInfo } from './funcs/utils/gdrive.js';
 import { getInfo as mediafireGetInfo } from './funcs/utils/mediafire.js';
@@ -495,7 +494,6 @@ const {
   calculator,
   audioEdit,
   antitoxic,
-  iaExpanded,
   antipalavra,
   transmissao,
   canvas,
@@ -2009,6 +2007,21 @@ async function NazuninhaBotExec(nazu, info, store, messagesCache, rentalExpirati
 
     var command = isCmd ? matchedAlias ? matchedAlias.command : normalizar(bodyWithoutPrefix.split(/ +/).shift().trim()).replace(/\s+/g, '') : null;
 
+    const removedMenuIaCommands = new Set([
+      'gemma', 'phi', 'phi3', 'qwen2', 'qwen', 'qwen3',
+      'llama', 'llama3', 'baichuan', 'baichuan2', 'marin',
+      'kimi', 'kimik2', 'mistral', 'magistral', 'rakutenai',
+      'rocket', 'yi', 'gemma2', 'swallow', 'falcon',
+      'qwencoder', 'codegemma', 'assistente', 'assistent',
+      'iaclear', 'limparhist', 'horoscopo', 'signo', 'signos',
+      'debater', 'debate', 'historiainterativa', 'storyinteractive',
+      'aventura', 'menuia'
+    ]);
+
+    if (isCmd && removedMenuIaCommands.has(command)) {
+      return reply('Esse comando foi removido.');
+    }
+
     // Recalcular args usando bodyWithoutPrefix para suportar "! comando" (com espaço)
     if (isCmd && !matchedAlias) {
       const newArgs = bodyWithoutPrefix.split(/ +/).slice(1);
@@ -2267,7 +2280,7 @@ async function NazuninhaBotExec(nazu, info, store, messagesCache, rentalExpirati
     const isAntiBtn = groupData.antibtn;
     const isAntiStatus = groupData.antistatus;
     const isAutoRepo = groupData.autorepo;
-    const isAssistente = groupData.assistente;
+    const isAssistente = false;
     const isModoLite = isGroup && isModoLiteActive(groupData, modoLiteGlobal);
 
     if (type === 'reactionMessage') {

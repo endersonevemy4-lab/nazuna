@@ -181,7 +181,6 @@ ${middleBorder}${menuItemIcon}${prefix}viewmsg
 ${middleBorder}${menuItemIcon}${prefix}cases
 ${middleBorder}${menuItemIcon}${prefix}getcase
 ${middleBorder}${menuItemIcon}${prefix}modoliteglobal
-${middleBorder}${menuItemIcon}${prefix}iaclear
 ${middleBorder}${menuItemIcon}${prefix}limpardb
 ${middleBorder}${menuItemIcon}${prefix}limparrankg
 ${middleBorder}${menuItemIcon}${prefix}reviverqr
