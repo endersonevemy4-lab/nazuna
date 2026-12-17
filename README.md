@@ -55,6 +55,14 @@ npm run config
 
 Durante a configuração, use apenas números no campo do dono, como `5592999999999`.
 
+Para habilitar o comando `/gemma`, crie `dados/.env` (o arquivo é ignorado pelo Git) e adicione sua chave da API Google Gemini:
+
+```env
+GEMINI_API_KEY=sua_chave_da_api
+```
+
+O `/gemma` usa o modelo `gemma-4-31b-it`, permite uma consulta por usuário a cada 10 segundos e limita cada resposta a 1.024 tokens. A cota do Google também pode limitar as solicitações; o bot informa quando isso acontecer.
+
 Inicie o bot:
 
 ```bash

@@ -73,6 +73,7 @@ import RentalExpirationManager from './utils/rentalExpirationManager.js';
 import { PerformanceOptimizer, getPerformanceOptimizer } from './utils/performanceOptimizer.js';
 import { recalcEquipmentBonuses } from './utils/equipment.js';
 import * as ia from './funcs/private/ia.js';
+import { makeGeminiRequest } from './funcs/private/gemini.js';
 import * as vipCommandsManager from './utils/vipCommandsManager.js';
 import { getInfo as gdriveGetInfo } from './funcs/utils/gdrive.js';
 import { getInfo as mediafireGetInfo } from './funcs/utils/mediafire.js';
@@ -12866,19 +12867,33 @@ Entre em contato com o dono do bot:
       //INTELIGENCIA ARTIFICIAL
       case 'gemma':
         if (!q) return reply(`🤔 Qual sua dúvida para o Gemma? Informe a pergunta após o comando! Exemplo: ${prefix}${command} quem descobriu o Brasil? 🌍`);
-        reply(`⏳ Só um segundinho, estou consultando o Gemma... ✨`).then(() => {
-          ia.makeCognimaRequest('google/gemma-7b', q, null).then((response) => {
-            reply(formatAIResponse(response.data.choices[0].message.content));
-          }).catch((e) => {
-            console.error('Erro na API Gemma:', e);
-            if (e.message && e.message.includes('API key inválida')) {
-
-              reply('🤖 *Sistema de IA temporariamente indisponível*\n\n😅 Estou com problemas técnicos no momento. O administrador já foi notificado!\n\n⏰ Tente novamente em alguns minutos.');
-            } else {
-              reply(`😓 Poxa, algo deu errado com o Gemma! Tente novamente em alguns instantes, tá? 🌈`);
-            }
+        await reply(`⏳ Só um segundinho, estou consultando o Gemma... ✨`);
+        try {
+          const response = await makeGeminiRequest(q, sender);
+          await reply(formatAIResponse(response));
+        } catch (error) {
+          console.error('Erro na API Google Gemma:', {
+            code: error.code,
+            status: error.status,
+            message: error.message
           });
-        });
+
+          if (error.code === 'GEMINI_USER_RATE_LIMITED') {
+            await reply('⏳ Aguarde 10 segundos entre cada consulta ao Gemma.');
+          } else if (error.code === 'GEMINI_API_KEY_MISSING') {
+            await reply('⚙️ O Gemma ainda não está configurado. O administrador precisa definir GEMINI_API_KEY em dados/.env.');
+          } else if (error.status === 401 || error.status === 403) {
+            await reply('🔑 A chave GEMINI_API_KEY é inválida ou não tem permissão para usar o modelo.');
+          } else if (error.status === 404) {
+            await reply('⚠️ O modelo Gemma configurado não foi encontrado pela API Google Gemini.');
+          } else if (error.status === 429) {
+            await reply('🚦 A cota do Google Gemini foi atingida. Aguarde e tente novamente mais tarde.');
+          } else if (error.code === 'GEMINI_TIMEOUT') {
+            await reply('⌛ O Google Gemini demorou demais para responder. Tente novamente.');
+          } else {
+            await reply('😓 Não foi possível consultar o Gemma agora. Tente novamente em alguns instantes.');
+          }
+        }
         break;
       case 'phi':
       case 'phi3':
