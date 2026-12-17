@@ -21,6 +21,7 @@
   "dependencies": {
     "@distube/ytdl-core": "^4.16.12",
     "@hapi/boom": "^10.0.1",
+    "@img/sharp-wasm32": "0.35.6",
     "axios": "^1.13.2",
     "baileys": "^7.0.0-rc.9",
     "cheerio": "^1.2.0",
@@ -31,6 +32,7 @@
     "node-webpmux": "^3.2.1",
     "pino": "^10.1.0",
     "qrcode-terminal": "^0.12.0",
+    "sharp": "0.35.6",
     "whaileys": "^6.4.11",
     "yt-search": "^2.13.1"
   },
@@ -38,7 +40,7 @@
     "nodemon": "^3.1.4"
   },
   "engines": {
-    "node": ">=20.0.0",
+    "node": ">=20.9.0",
     "npm": ">=9.0.0"
   }
 }
