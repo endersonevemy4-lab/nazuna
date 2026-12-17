@@ -5,9 +5,11 @@ async function makeRequest(url, params = {}, headers = {}) {
     return await axios.get(url, { params, headers });
   } catch (error) {
     if (error.response?.status === 403) {
-      const token = ["ghp", "_F", "AaqJ", "0l4", "m1O4", "Wdno", "hEltq", "PyJY4", "sWz", "W4", "JfM", "Ni"].join("");
-      headers.Authorization = `token ${token}`;
-      return await axios.get(url, { params, headers });
+      const token = process.env.GITHUB_TOKEN;
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+        return await axios.get(url, { params, headers });
+      }
     }
     throw error;
   }
