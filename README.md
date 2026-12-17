@@ -55,14 +55,6 @@ npm run config
 
 Durante a configuração, use apenas números no campo do dono, como `5592999999999`.
 
-Para habilitar o comando `/gemma`, crie `dados/.env` (o arquivo é ignorado pelo Git) e adicione sua chave da API Google Gemini:
-
-```env
-GEMINI_API_KEY=sua_chave_da_api
-```
-
-O `/gemma` usa o modelo `gemma-4-31b-it`, permite uma consulta por usuário a cada 10 segundos e limita cada resposta a 1.024 tokens. A cota do Google também pode limitar as solicitações; o bot informa quando isso acontecer.
-
 Inicie o bot:
 
 ```bash
@@ -83,12 +75,6 @@ npm start
 ```
 
 Se o Git pedir credenciais, verifique se o repositório foi clonado com a URL HTTPS acima.
-
----
-
-## ⛩️ Comandos do menu otaku
-
-Os comandos `anime`, `buscaranime`, `topanimes`, `personagem` e `animenews` consultam a API GraphQL da [AniList](https://graphql.anilist.co). As buscas excluem animes marcados como conteúdo adulto. Se a API limitar temporariamente as requisições, o bot informa quando tentar novamente.
 
 ---
 
