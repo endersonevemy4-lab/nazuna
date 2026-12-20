@@ -25383,7 +25383,7 @@ packname: `${nomebot}`,            type: isVideo2 ? 'video' : 'image'
       case 'stickerpack':
       case 'packfig':
         try {
-          if (!q) return reply(`🎨 *Gerador de Figurinhas*\n\n🔢 *Como usar:*\n• Escolha quantas figurinhas deseja (1-15)\n• Ex: ${prefix}figurinhas 10\n• Ex: ${prefix}figurinhas 5\n\n✨ As figurinhas serão enviadas uma por uma!\n${isGroup ? '📬 *Nota:* Em grupos, as figurinhas serão enviadas no seu privado!' : ''}`);
+          if (!q) return reply(`🎨 *Gerador de Figurinhas*\n\n🔢 *Como usar:*\n• Escolha quantas figurinhas deseja (1-15)\n• Ex: ${prefix}figurinhas 10\n• Ex: ${prefix}figurinhas 5\n\n✨ As figurinhas serão enviadas uma por uma!`);
 
           const quantidade = parseInt(q);
 
@@ -25392,13 +25392,9 @@ packname: `${nomebot}`,            type: isVideo2 ? 'video' : 'image'
           }
 
           // Destino: PV se for grupo, ou o próprio chat se for PV
-          const destino = isGroup ? sender : from;
+          const destino = from;
 
-          if (isGroup) {
-            await reply(`📬 Enviando ${quantidade} figurinha${quantidade > 1 ? 's' : ''} no seu privado...\n⏳ Aguarde um momento!`);
-          } else {
-            await reply(`🎨 Enviando ${quantidade} figurinha${quantidade > 1 ? 's' : ''}...\n⏳ Aguarde um momento!`);
-          }
+          await reply(`🎨 Enviando ${quantidade} figurinha${quantidade > 1 ? 's' : ''}...\n⏳ Aguarde um momento!`);
 
           const usedNumbers = new Set();
           let successCount = 0;
