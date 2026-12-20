@@ -25277,6 +25277,7 @@ packname: `${nomebot}`,            type: isVideo2 ? 'video' : 'image'
       case 'figualeatoria':
       case 'randomsticker':
         try {
+          if (isGroup && !isGroupAdmin) return reply('🚫 Este comando é apenas para administradores do grupo!');
           await nazu.sendMessage(from, {
             sticker: {
               url: `https://raw.githubusercontent.com/badDevelopper/Testfigu/main/fig (${Math.floor(Math.random() * 8051)}).webp`
@@ -25383,6 +25384,7 @@ packname: `${nomebot}`,            type: isVideo2 ? 'video' : 'image'
       case 'stickerpack':
       case 'packfig':
         try {
+          if (isGroup && !isGroupAdmin) return reply('🚫 Este comando é apenas para administradores do grupo!');
           if (!q) return reply(`🎨 *Gerador de Figurinhas*\n\n🔢 *Como usar:*\n• Escolha quantas figurinhas deseja (1-15)\n• Ex: ${prefix}figurinhas 10\n• Ex: ${prefix}figurinhas 5\n\n✨ As figurinhas serão enviadas uma por uma!`);
 
           const quantidade = parseInt(q);
