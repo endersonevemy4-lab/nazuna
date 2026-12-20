@@ -1,6 +1,7 @@
 import https from 'https';
 import fs from 'fs';
 import verificarAPI from '../API.js';
+import { gerarWelcomeCardLocal } from '../utils/welcomecard.js';
 
 const CONFIG_FILE = JSON.parse(
     fs.readFileSync(new URL('../../config.json', import.meta.url), 'utf8')
@@ -104,37 +105,21 @@ async function gerarbratvid(query, bg, text_color, bpm, blur) {
 
 
 async function gerarwelcomecard(avatar, nome, texto, fundo, corMoldura, corLinhas, glow) {
-    const checkAPI = await verificarAPI();
-    if (checkAPI !== true) return { ok: false, msg: checkAPI };
-
     try {
 
         if (!avatar || !nome) {
             return { ok: false, msg: 'Avatar e Nome são obrigatórios para o Welcome Card' };
         }
 
-        const { apikey_vex, site_vex } = CONFIG_FILE;
-
-
-        let url = `${site_vex}/api/canvas/welcome2?apikey=${apikey_vex}` +
-            `&avatar=${encodeURIComponent(avatar)}` +
-            `&nome=${encodeURIComponent(nome)}` +
-            `&texto=${encodeURIComponent(texto || '')}` +
-            `&fundo=${encodeURIComponent(fundo || '')}` +
-            `&corMoldura=${encodeURIComponent(corMoldura || '')}` +
-            `&corLinhas=${encodeURIComponent(corLinhas || '')}` +
-            `&glow=${glow || 'false'}`;
-
-        const result = {
-            criador: 'Tokyo',
-            type: 'image',
-            mime: 'image/png',
+        const buffer = await gerarWelcomeCardLocal({
+            avatar,
             nome,
-            url: url
-        };
-
-
-        return { ok: true, ...result };
+            texto,
+            fundo,
+            corMoldura,
+            corLinhas
+        });
+        return { ok: true, buffer, mime: 'image/png' };
 
     } catch (err) {
         return { ok: false, msg: err.message };
