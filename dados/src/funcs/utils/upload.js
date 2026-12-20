@@ -61,12 +61,14 @@ class FileTypeDetector {
 // --- CLASSE INTERNA PARA GERENCIAR A LÓGICA ---
 class UploaderService {
     constructor(config) {
-        if (!config.GITHUB.TOKEN) throw new Error('Token do GitHub não configurado.');
-        this.uploader = new GitHubUploader(config.GITHUB.TOKEN, config.GITHUB.REPO);
+        this.uploader = config.GITHUB.TOKEN
+            ? new GitHubUploader(config.GITHUB.TOKEN, config.GITHUB.REPO)
+            : null;
         this.maxSizeBytes = config.MAX_FILE_SIZE_MB * 1024 * 1024;
     }
 
     async upload(buffer, deleteAfter10Min = false) {
+        if (!this.uploader) throw new Error('Token do GitHub não configurado.');
         if (!Buffer.isBuffer(buffer)) throw new Error('Entrada inválida: O dado fornecido não é um Buffer.');
         if (buffer.length > this.maxSizeBytes) throw new Error(`Arquivo muito grande. O limite é ${CONFIG.MAX_FILE_SIZE_MB}MB.`);
 
