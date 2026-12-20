@@ -16,6 +16,7 @@ import path from 'path';
 const execAsync = promisify(exec);
 import { parseHTML } from 'linkedom';
 import axios from 'axios';
+import { baixarVideoLocal, baixarPinterestLocal } from './funcs/downloads/localdl.js';
 import pathz from 'path';
 import fs from 'fs';
 
@@ -1202,12 +1203,10 @@ async function NazuninhaBotExec(nazu, info, store, messagesCache, rentalExpirati
       }
       // TikTok
       else if (urlLower.includes('tiktok.com') || urlLower.includes('vt.tiktok.com')) {
-        downloadModule = tiktok;
         platformName = 'TikTok';
       }
       // Instagram
       else if (urlLower.includes('instagram.com') || urlLower.includes('instagr.am')) {
-        downloadModule = igdl;
         platformName = 'Instagram';
       }
       // Kwai
@@ -1222,7 +1221,6 @@ async function NazuninhaBotExec(nazu, info, store, messagesCache, rentalExpirati
       }
       // Pinterest
       else if (urlLower.includes('pinterest.com') || urlLower.includes('pin.it')) {
-        downloadModule = pinterest;
         platformName = 'Pinterest';
       }
       // Spotify
@@ -1263,28 +1261,27 @@ async function NazuninhaBotExec(nazu, info, store, messagesCache, rentalExpirati
         // Aviso antes de qualquer verificação/download
         await nazu.sendMessage(from, { text: 'Aguarde um momentinho... ☀️' }, { quoted: info });
 
-        const result = await tiktok.dl(url);
+        const result = await baixarVideoLocal(url);
 
         if (!result?.ok) {
-          // Mostra só a mensagem de erro da API
-          await nazu.sendMessage(from, { text: result.msg || 'Erro desconhecido' }, { quoted: info });
+          await nazu.sendMessage(from, { text: result.msg }, { quoted: info });
           return false;
         }
 
-        if (result.urls?.length > 0) {
-          const videoUrl = result.urls[0];
-
+        if (result.type === 'video') {
           await nazu.sendMessage(from, {
-            video: { url: videoUrl },
-            caption: `📱 *TikTok*\n\n${result.title || ''}`,
+            video: result.buffer,
+            caption: '📱 *TikTok*',
             mimetype: 'video/mp4'
           }, { quoted: info });
-
-          return true;
+        } else {
+          await nazu.sendMessage(from, {
+            image: result.buffer,
+            caption: '📱 *TikTok*'
+          }, { quoted: info });
         }
 
-        await nazu.sendMessage(from, { text: '❌ Nenhum vídeo disponível para este TikTok.' }, { quoted: info });
-        return false;
+        return true;
       }
 
       // Instagram
@@ -1293,24 +1290,22 @@ async function NazuninhaBotExec(nazu, info, store, messagesCache, rentalExpirati
         // Aviso antes de qualquer verificação/download
         await nazu.sendMessage(from, { text: 'Aguarde um momentinho... ☀️' }, { quoted: info });
 
-        const result = await igdl.dl(url);
+        const result = await baixarVideoLocal(url);
 
-        if (!result?.ok || !result.data || result.data.length === 0) {
+        if (!result?.ok) {
           await nazu.sendMessage(from, { text: result?.msg || 'Nenhum conteúdo encontrado no Instagram.' }, { quoted: info });
           return false;
         }
 
-        const media = result.data[0];
-
-        if (media.type === 'video') {
+        if (result.type === 'video') {
           await nazu.sendMessage(from, {
-            video: { url: media.url },
+            video: result.buffer,
             caption: '📸 *Instagram*',
             mimetype: 'video/mp4'
           }, { quoted: info });
         } else {
           await nazu.sendMessage(from, {
-            image: { url: media.url },
+            image: result.buffer,
             caption: '📸 *Instagram*'
           }, { quoted: info });
         }
@@ -1353,18 +1348,17 @@ async function NazuninhaBotExec(nazu, info, store, messagesCache, rentalExpirati
 
       // Pinterest
       else if (platformName === 'Pinterest') {
-        result = await pinterest.dl(url);
-        if (result && result.ok && result.urls && result.urls.length > 0) {
-          const mediaUrl = result.urls[0];
+        result = await baixarPinterestLocal(url);
+        if (result?.ok) {
           if (result.type === 'video') {
             await nazu.sendMessage(from, {
-              video: { url: mediaUrl },
+              video: result.buffer || { url: result.url },
               caption: '📌 *Pinterest*',
               mimetype: 'video/mp4'
             }, { quoted: info });
           } else {
             await nazu.sendMessage(from, {
-              image: { url: mediaUrl },
+              image: result.buffer || { url: result.url },
               caption: '📌 *Pinterest*'
             }, { quoted: info });
           }

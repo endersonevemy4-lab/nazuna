@@ -179,6 +179,22 @@ async function checkPrerequisites() {
   }
 }
 
+async function ensureYtDlp() {
+  if (!isTermux) return;
+
+  try {
+    execSync('yt-dlp --version', { stdio: 'ignore' });
+  } catch {
+    mensagem('📦 Instalando yt-dlp...');
+    try {
+      execSync('pkg install -y yt-dlp', { stdio: 'inherit' });
+    } catch (error) {
+      aviso(`❌ Não foi possível instalar o yt-dlp: ${error.message}`);
+      mensagem('📦 Instale manualmente com: pkg install -y yt-dlp');
+    }
+  }
+}
+
 function startBot(codeMode = false) {
   const args = ['--expose-gc', CONNECT_FILE];
   if (codeMode) args.push('--code');
@@ -265,6 +281,7 @@ async function main() {
     setupGracefulShutdown();
     await displayHeader();
     await checkPrerequisites();
+    await ensureYtDlp();
     await setupTermuxAutostart();
 
     const hasSession = await checkAutoConnect();
