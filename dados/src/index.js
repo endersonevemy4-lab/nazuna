@@ -81,6 +81,7 @@ import { getInfo as twitterGetInfo } from './funcs/utils/twitter.js';
 import { search, searchNews } from './funcs/utils/search.js';
 import { anilistGraphql, logAniListError } from './utils/anilist.js';
 import { removeBg, upscale } from './funcs/utils/imagetools.js';
+import { buscarImagens, baixarImagem } from './funcs/utils/imgsearch.js';
 import { classificarImagemLocal } from './funcs/utils/nsfwlocal.js';
 import spotifyModule from './funcs/downloads/spotify.js';
 import captchaIndex, { initCaptchaIndex, addCaptcha, removeCaptcha, getCaptcha, hasPendingCaptcha } from './utils/captchaIndex.js';
@@ -3282,6 +3283,72 @@ Código: *${roleCode}*`,
       }
     };
     startAutoHorariosWorker(nazu);
+
+    const startFigAutoWorker = (nazuInstance) => {
+      global.figAutoNazu = nazuInstance;
+      try {
+        if (global.figAutoWorkerStarted) return;
+        global.figAutoWorkerStarted = true;
+
+        setInterval(async () => {
+          try {
+            const filePath = './dados/database/figauto.json';
+            if (!fs.existsSync(filePath)) return;
+
+            let configs = {};
+            try {
+              configs = JSON.parse(fs.readFileSync(filePath, 'utf8')) || {};
+            } catch (error) {
+              console.error('Erro ao ler configurações de figurinhas automáticas:', error);
+              return;
+            }
+
+            for (const [groupId, config] of Object.entries(configs)) {
+              if (!groupId.endsWith('@g.us') || !config?.enabled) continue;
+
+              const intervalMin = Math.max(5, Number(config.intervalMin) || 5);
+              if (Date.now() - (Number(config.last) || 0) < intervalMin * 60 * 1000) continue;
+
+              try {
+                let latestConfigs = {};
+                try {
+                  latestConfigs = JSON.parse(fs.readFileSync(filePath, 'utf8')) || {};
+                } catch (error) {
+                  console.error('Erro ao reler configurações de figurinhas automáticas:', error);
+                  continue;
+                }
+
+                if (!latestConfigs[groupId]?.enabled) continue;
+                latestConfigs[groupId].last = Date.now();
+                if (!writeJsonFile(filePath, latestConfigs)) continue;
+
+                for (let attempt = 0; attempt < 3; attempt++) {
+                  try {
+                    await global.figAutoNazu.sendMessage(groupId, {
+                      sticker: {
+                        url: `https://raw.githubusercontent.com/badDevelopper/Testfigu/main/fig (${Math.floor(Math.random() * 8051)}).webp`
+                      }
+                    });
+                    break;
+                  } catch (error) {
+                    console.error(`Erro ao enviar figurinha automática para ${groupId} (tentativa ${attempt + 1}):`, error);
+                  }
+                }
+              } catch (error) {
+                console.error(`Erro no grupo de figurinha automática ${groupId}:`, error);
+              } finally {
+                await new Promise(resolve => setTimeout(resolve, 2000));
+              }
+            }
+          } catch (error) {
+            console.error('Erro no worker de figurinhas automáticas:', error);
+          }
+        }, 60 * 1000);
+      } catch (error) {
+        console.error('Erro ao iniciar worker de figurinhas automáticas:', error);
+      }
+    };
+    startFigAutoWorker(nazu);
 
     // Auto Mensagens Worker usando cron jobs (executa conforme horários programados)
     let autoMensagensWorkerStarted = global.autoMensagensWorkerStarted || false;
@@ -25269,6 +25336,64 @@ packname: `${nomebot}`,            type: isVideo2 ? 'video' : 'image'
       case 'randomsticker':
         try {
           if (isGroup && !isGroupAdmin) return reply('🚫 Este comando é apenas para administradores do grupo!');
+          const subcommand = q.trim().split(/\s+/);
+          if (isGroup && ['on', 'off', 'status'].includes(subcommand[0]?.toLowerCase())) {
+            const filePath = './dados/database/figauto.json';
+            let configs = {};
+            if (fs.existsSync(filePath)) {
+              configs = JSON.parse(fs.readFileSync(filePath, 'utf8')) || {};
+            }
+            const config = configs[from] || {};
+
+            if (subcommand[0].toLowerCase() === 'on') {
+              if (subcommand.length > 2 || (subcommand[1] && !/^\d+$/.test(subcommand[1]))) {
+                return reply('❌ Informe um intervalo entre 5 e 1440 minutos.');
+              }
+              const lastInterval = Number(config.intervalMin);
+              const intervalMin = subcommand[1]
+                ? Number(subcommand[1])
+                : lastInterval >= 5 && lastInterval <= 1440 ? lastInterval : 15;
+              if (intervalMin < 5 || intervalMin > 1440) {
+                return reply('❌ Informe um intervalo entre 5 e 1440 minutos.');
+              }
+
+              configs[from] = { enabled: true, intervalMin, last: Date.now() };
+              if (!writeJsonFile(filePath, configs)) {
+                return reply('❌ Não foi possível salvar a configuração da figurinha automática.');
+              }
+              await reply(`Figurinha automática ativada. Intervalo: ${intervalMin} minutos, contando a partir de agora.`);
+
+              let enviado = false;
+              for (let attempt = 0; attempt < 3; attempt++) {
+                try {
+                  await nazu.sendMessage(from, {
+                    sticker: {
+                      url: `https://raw.githubusercontent.com/badDevelopper/Testfigu/main/fig (${Math.floor(Math.random() * 8051)}).webp`
+                    }
+                  }, { quoted: info });
+                  enviado = true;
+                  break;
+                } catch (error) {
+                  console.error(`Erro ao enviar figurinha aleatória (tentativa ${attempt + 1}):`, error);
+                }
+              }
+              if (!enviado) await reply('❌ Não foi possível enviar a figurinha agora.');
+              return;
+            }
+
+            if (subcommand[0].toLowerCase() === 'off') {
+              configs[from] = { ...config, enabled: false };
+              if (!writeJsonFile(filePath, configs)) {
+                return reply('❌ Não foi possível salvar a configuração da figurinha automática.');
+              }
+              return reply('Figurinha automática desativada.');
+            }
+
+            const configuredInterval = Number(config.intervalMin);
+            const intervalMin = configuredInterval >= 5 && configuredInterval <= 1440 ? configuredInterval : 15;
+            return reply(`Figurinha automática: ${config.enabled ? 'ativada' : 'desativada'}. Intervalo: ${intervalMin} minutos.`);
+          }
+
           await nazu.sendMessage(from, {
             sticker: {
               url: `https://raw.githubusercontent.com/badDevelopper/Testfigu/main/fig (${Math.floor(Math.random() * 8051)}).webp`
@@ -25376,9 +25501,50 @@ packname: `${nomebot}`,            type: isVideo2 ? 'video' : 'image'
       case 'packfig':
         try {
           if (isGroup && !isGroupAdmin) return reply('🚫 Este comando é apenas para administradores do grupo!');
-          if (!q) return reply(`🎨 *Gerador de Figurinhas*\n\n🔢 *Como usar:*\n• Escolha quantas figurinhas deseja (1-15)\n• Ex: ${prefix}figurinhas 10\n• Ex: ${prefix}figurinhas 5\n\n✨ As figurinhas serão enviadas uma por uma!`);
+          if (!q) return reply(`🎨 *Gerador de Figurinhas*\n\n🔢 *Como usar:*\n• ${prefix}figurinhas 10\n• ${prefix}figurinhas bom dia 5\n• ${prefix}figurinhas Neymar 3\n• ${prefix}figurinhas gato (padrão: 5)\n\n✨ As figurinhas serão enviadas uma por uma!`);
 
-          const quantidade = parseInt(q);
+          const consulta = q.trim();
+          if (!/^\d+$/.test(consulta)) {
+            const termos = consulta.split(/\s+/);
+            let quantidadePesquisa = 5;
+            if (/^\d+$/.test(termos[termos.length - 1])) {
+              quantidadePesquisa = Number(termos.pop());
+            }
+            const termo = termos.join(' ').trim();
+
+            if (quantidadePesquisa < 1 || quantidadePesquisa > 15) {
+              return reply('❌ Número inválido! Escolha entre 1 e 15 figurinhas.');
+            }
+            if (!termo || termo.length > 60) {
+              return reply('❌ Informe um assunto com no máximo 60 caracteres.');
+            }
+
+            await reply(`Procurando figurinhas de ${termo}...`);
+            const imageUrls = await buscarImagens(termo, quantidadePesquisa * 4);
+            if (imageUrls.length === 0) {
+              await reply(`Não encontrei imagens para "${termo}".`);
+            }
+
+            let enviadas = 0;
+            for (const url of imageUrls) {
+              if (enviadas >= quantidadePesquisa) break;
+              const buffer = await baixarImagem(url);
+              if (!buffer) continue;
+
+              try {
+                if (enviadas > 0) await new Promise(resolve => setTimeout(resolve, 800));
+                await sendSticker(nazu, from, { sticker: buffer });
+                enviadas++;
+              } catch (error) {
+                console.error(`Erro ao enviar figurinha encontrada para "${termo}":`, error);
+              }
+            }
+
+            await reply(`✅ Foram enviadas ${enviadas} de ${quantidadePesquisa} figurinhas.${enviadas < quantidadePesquisa ? ' Não foi possível enviar todas as figurinhas solicitadas.' : ''}`);
+            return;
+          }
+
+          const quantidade = parseInt(consulta);
 
           if (isNaN(quantidade) || quantidade < 1 || quantidade > 15) {
             return reply('❌ Número inválido! Escolha entre 1 e 15 figurinhas.');
