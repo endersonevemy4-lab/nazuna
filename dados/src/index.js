@@ -81,6 +81,7 @@ import { getInfo as twitterGetInfo } from './funcs/utils/twitter.js';
 import { search, searchNews } from './funcs/utils/search.js';
 import { anilistGraphql, logAniListError } from './utils/anilist.js';
 import { removeBg, upscale } from './funcs/utils/imagetools.js';
+import { classificarImagemLocal } from './funcs/utils/nsfwlocal.js';
 import spotifyModule from './funcs/downloads/spotify.js';
 import captchaIndex, { initCaptchaIndex, addCaptcha, removeCaptcha, getCaptcha, hasPendingCaptcha } from './utils/captchaIndex.js';
 import CaptchaIndex from './utils/captchaIndex.js';
@@ -3697,9 +3698,9 @@ Código: *${roleCode}*`,
         if (mediaInfo && mediaInfo.type === 'image') {
           try {
             const imageBuffer = await getFileBuffer(mediaInfo.media, 'image');
-            const mediaURL = await upload(imageBuffer, true);
-            if (mediaURL) {
-              const apiResponse = await axios.get(`https://nsfw-demo.sashido.io/api/image/classify?url=${encodeURIComponent(mediaURL)}`);
+            const previsoes = await classificarImagemLocal(imageBuffer);
+            if (previsoes) {
+              const apiResponse = { data: previsoes };
               let scores = {
                 Porn: 0,
                 Hentai: 0
@@ -3747,8 +3748,6 @@ Código: *${roleCode}*`,
                   });
                 }
               }
-            } else {
-              console.warn("Falha no upload da imagem para verificação anti-porn.");
             }
           } catch (error) {
             console.error("Erro na verificação anti-porn:", error);
