@@ -17,16 +17,28 @@ const CONFIG = {
     DEFAULT_ACTION: 'avisar'
 };
 
-// Palavras-chave para detecção rápida (fallback se IA falhar)
-const TOXIC_KEYWORDS = [
-    // Ofensas gerais
-    'idiota', 'burro', 'imbecil', 'retardado', 'otário', 'babaca',
-    'estúpido', 'cretino', 'mongol', 'débil', 'lixo', 'merda',
-    // Termos mais graves (censurados parcialmente)
-    'f*der', 'p*ta', 'v*ado', 'c*ralho', 'arr*mbado',
-    // Ameaças
-    'vou te matar', 'vou te pegar', 'vai morrer'
-];
+const LEXICO = {
+    90: ['vou te matar', 'vou te pegar', 'vai morrer', 'te mato', 'se mata', 'se mate', 'morre logo'],
+    85: ['fdp', 'filho da puta', 'filha da puta', 'vai se foder', 'vai tomar no cu', 'vsf', 'tnc', 'arrombado', 'arrombada', 'viado', 'vagabundo', 'vagabunda', 'piranha', 'desgracado', 'desgracada', 'cuzao'],
+    70: ['idiota', 'imbecil', 'retardado', 'retardada', 'otario', 'otaria', 'babaca', 'cretino', 'cretina', 'estupido', 'estupida', 'escroto', 'escrota', 'lixo humano'],
+    55: ['burro', 'burra', 'trouxa', 'inutil', 'verme', 'mongol'],
+    45: ['merda', 'bosta', 'porra', 'caralho', 'puta que pariu', 'pqp', 'lixo', 'foda se', 'cala a boca']
+};
+
+const normalize = (text) => text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[@4]/g, 'a')
+    .replace(/3/g, 'e')
+    .replace(/[1!|]/g, 'i')
+    .replace(/0/g, 'o')
+    .replace(/[$5]/g, 's')
+    .replace(/7/g, 't')
+    .replace(/(.)\1+/g, '$1')
+    .replace(/[^a-z ]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 // Helper para nome de usuário
 const getUserName = (userId) => {
@@ -80,7 +92,7 @@ const enableAntitoxic = (groupId, action = CONFIG.DEFAULT_ACTION) => {
         success: true,
         message: `🛡️ *ANTITOXIC ATIVADO*\n\n` +
                  `⚠️ *AVISO IMPORTANTE:*\n` +
-                 `Este sistema usa IA para detectar mensagens tóxicas e *pode cometer erros*. ` +
+                 `Este sistema detecta ofensas por palavras e *pode cometer erros*. ` +
                  `Nem toda mensagem marcada é realmente ofensiva, e algumas ofensas podem passar despercebidas.\n\n` +
                  `📌 *Configuração:*\n` +
                  `• Ação: ${action}\n` +
@@ -175,22 +187,43 @@ const getAntitoxicStatus = (groupId) => {
 
 // --- DETECÇÃO ---
 
-// Detecção rápida por palavras-chave (fallback)
-const quickCheck = (message) => {
-    const lower = message.toLowerCase();
-    for (const keyword of TOXIC_KEYWORDS) {
-        if (lower.includes(keyword)) {
-            return { isToxic: true, score: 80, keyword };
+const quickCheck = (message, threshold = CONFIG.THRESHOLD) => {
+    const normalizedMessage = normalize(String(message).slice(0, 1000));
+    const paddedMessage = ` ${normalizedMessage} `;
+    let baseScore = 0;
+    let keyword;
+
+    for (const [score, terms] of Object.entries(LEXICO)) {
+        for (const term of terms) {
+            const normalizedTerm = normalize(term);
+            if (paddedMessage.includes(` ${normalizedTerm} `) && Number(score) > baseScore) {
+                baseScore = Number(score);
+                keyword = term;
+            }
         }
     }
-    return { isToxic: false, score: 0 };
+
+    if (!baseScore) {
+        return { isToxic: false, score: 0 };
+    }
+
+    const hasDirectedWord = ['voce', 'vc', 'tu', 'seu', 'sua', 'vai', 'cala', 'tua', 'teu', 'te', 'ti']
+        .some((word) => paddedMessage.includes(` ${word} `));
+    const score = Math.min(100, baseScore + (hasDirectedWord ? 15 : 0));
+
+    return {
+        isToxic: score >= threshold,
+        score,
+        reason: baseScore >= 90 ? 'Ameaça ou incitação à violência' : 'Linguagem ofensiva',
+        keyword
+    };
 };
 
 // Analisar mensagem (para ser chamada com IA)
-const analyzeMessage = async (message, aiFunction = null) => {
+const analyzeMessage = async (message, aiFunction = null, threshold = CONFIG.THRESHOLD) => {
     // Se não tiver função de IA, usar detecção por palavras-chave
     if (!aiFunction) {
-        return quickCheck(message);
+        return quickCheck(message, threshold);
     }
     
     try {
@@ -214,7 +247,7 @@ Responda apenas o JSON, sem explicações adicionais.`;
         if (jsonMatch) {
             const result = JSON.parse(jsonMatch[0]);
             return {
-                isToxic: result.score >= CONFIG.THRESHOLD,
+                isToxic: result.score >= threshold,
                 score: result.score,
                 reason: result.reason,
                 byAI: true
@@ -225,7 +258,7 @@ Responda apenas o JSON, sem explicações adicionais.`;
     }
     
     // Fallback para detecção por palavras-chave
-    return quickCheck(message);
+    return quickCheck(message, threshold);
 };
 
 // Processar mensagem (retorna ação a ser tomada)
@@ -239,7 +272,7 @@ const processMessage = async (groupId, userId, message, aiFunction = null) => {
     }
     
     // Verificar cooldown
-    const userKey = `${groupId}:${odIUserId}`;
+    const userKey = `${groupId}:${userId}`;
     if (data.userWarnings[userKey]) {
         const lastWarning = data.userWarnings[userKey].lastWarning;
         if (Date.now() - lastWarning < CONFIG.COOLDOWN_MS) {
@@ -347,6 +380,11 @@ const getGroupAction = (groupId) => {
     return data.groups[groupId]?.action || CONFIG.DEFAULT_ACTION;
 };
 
+const getGroupThreshold = (groupId) => {
+    const data = loadAntitoxic();
+    return data.groups[groupId]?.threshold || CONFIG.THRESHOLD;
+};
+
 export {
     enableAntitoxic,
     disableAntitoxic,
@@ -354,6 +392,7 @@ export {
     setAntitoxicThreshold,
     getAntitoxicStatus,
     getGroupAction,
+    getGroupThreshold,
     analyzeMessage,
     processMessage,
     generateWarningMessage,
@@ -368,6 +407,7 @@ export default {
     setAntitoxicThreshold,
     getAntitoxicStatus,
     getGroupAction,
+    getGroupThreshold,
     analyzeMessage,
     processMessage,
     generateWarningMessage,

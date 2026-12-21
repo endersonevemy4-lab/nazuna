@@ -4255,25 +4255,23 @@ if (  isGroup &&  groupData.antistickerplus &&  !isGroupAdmin &&  !isOwner &&  !
           }
         }
 
-        if (antitoxic && antitoxic.isEnabled && antitoxic.isEnabled(from) && body && ia) {
-          const aiFunction = (prompt) => {
-            return ia.makeCognimaRequest('qwen/qwen3-235b-a22b', prompt, null)
-              .then(response => response?.data?.choices?.[0]?.message?.content || '');
-          };
+        if (antitoxic && antitoxic.isEnabled && antitoxic.isEnabled(from) && body && !isCmd) {
+          const limiteToxic = antitoxic.getGroupThreshold ?
+            antitoxic.getGroupThreshold(from) : undefined;
 
-          antitoxic.analyzeMessage(body, aiFunction).then(toxicResult => {
+          antitoxic.analyzeMessage(body, null, limiteToxic).then(toxicResult => {
             if (toxicResult.isToxic) {
               const action = antitoxic.getGroupAction ? antitoxic.getGroupAction(from) : 'avisar';
               if (action === 'apagar') {
                 nazu.sendMessage(from, { delete: info.key }).then(() => {
                   nazu.sendMessage(from, {
-                    text: `⚠️ @${sender.split('@')[0]}, sua mensagem foi removida por conteúdo tóxico.\n\n_Este sistema usa IA e pode cometer erros._`,
+                    text: `⚠️ @${sender.split('@')[0]}, sua mensagem foi removida por conteúdo tóxico.\n\n_Detecção automática por palavras, pode cometer erros._`,
                     mentions: [sender]
                   });
                 });
               } else if (action === 'avisar') {
                 nazu.sendMessage(from, {
-                  text: `⚠️ @${sender.split('@')[0]}, evite mensagens tóxicas!\n\n_Este sistema usa IA e pode cometer erros._`,
+                  text: `⚠️ @${sender.split('@')[0]}, evite mensagens tóxicas!\n\n_Detecção automática por palavras, pode cometer erros._`,
                   mentions: [sender]
                 });
               }
